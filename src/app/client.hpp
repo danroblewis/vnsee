@@ -93,7 +93,8 @@ private:
      * @param keyCode Key to press.
      */
     void send_virtual_key_press(int keyCode, bool down);
-    
+
+public:
     rmioc::screen* fetch() override;
     void create(std::optional<rmioc::screen_request_parameters> customResolution = {}) override;
 }; // class client

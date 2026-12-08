@@ -1,5 +1,6 @@
 #include "options.hpp"
 #include "app/client.hpp"
+#include "app/message.hpp"
 #include "config.hpp"
 #include "rmioc/device.hpp"
 #include <algorithm>
@@ -191,11 +192,29 @@ auto main(int argc, const char* argv[]) -> int
         return EXIT_FAILURE;
     }
 
-    // Start the client
+    // Start the client. Any failure is shown on the tablet's screen (until a
+    // tap), not only logged: AppLoad would otherwise just close the window.
+    std::string where = server_ip + ":" + std::to_string(server_port);
+    auto hints = [&where]() {
+        std::vector<std::string> lines;
+        lines.push_back("Server: " + where);
+        lines.push_back("");
+        auto log = app::recent_log_lines();
+        if (!log.empty())
+        {
+            lines.push_back("What happened:");
+            for (const auto& l : log) lines.push_back("  " + l);
+            lines.push_back("");
+        }
+        lines.push_back("Check: the Mac is awake, on the same Wi-Fi, with Screen Sharing on.");
+        lines.push_back("User: " + std::string(getenv("VNSEE_USER") ? getenv("VNSEE_USER") : "(VNSEE_USER not set)"));
+        lines.push_back("Password file: " + app::password_file_path());
+        return lines;
+    };
+
     try
     {
-        std::cerr << "Connecting to "
-            << server_ip << ":" << server_port << "\n";
+        std::cerr << "Connecting to " << where << "\n";
 
         app::client client{server_ip.data(), server_port, password.data(), request};
 
@@ -203,14 +222,16 @@ auto main(int argc, const char* argv[]) -> int
 
         if (!client.event_loop())
         {
-            std::cerr << "Connection closed by the server.\n";
-            return EXIT_FAILURE;
+            app::show_message_and_exit(client.fetch(),
+                "VNSee: the connection was closed", hints());
         }
     }
     catch (const std::exception& err)
     {
         std::cerr << "Error: " << err.what() << '\n';
-        return EXIT_FAILURE;
+        app::show_message_and_exit(nullptr,
+            std::string{"VNSee could not connect"},
+            [&]() { auto l = hints(); l.insert(l.begin(), err.what()); return l; }());
     }
 
     return EXIT_SUCCESS;

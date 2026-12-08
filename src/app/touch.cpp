@@ -1,5 +1,6 @@
 #include "touch.hpp"
 #include "screen.hpp"
+#include "message.hpp"
 #include "../rmioc/screen.hpp"
 #include <cstdlib>
 #include <functional>
@@ -22,6 +23,15 @@ touch::touch(
 
 void touch::handle_event(int type, int x, int y)
 {
+    if (message_shown)
+    {
+        if (type == INPUT_TOUCH_RELEASE || type == INPUT_PEN_RELEASE)
+        {
+            std::exit(EXIT_FAILURE);
+        }
+        return;
+    }
+
     if (type == INPUT_TOUCH_PRESS || type == INPUT_PEN_PRESS)
     {
         this->screen.set_repaint_mode(screen::repaint_modes::fast);

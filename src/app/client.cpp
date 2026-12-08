@@ -1,5 +1,8 @@
 #include "client.hpp"
 #include "../log.hpp"
+#include "message.hpp"
+#include <fstream>
+#include <string>
 #include "qtfb-client.h"
 #include <algorithm>
 #include <bitset>
@@ -47,6 +50,7 @@ void vnc_client_log(const char* format, ...)
     vsnprintf(buffer.data(), buffer.size(), format, args);
 
     vnsee::log::print("VNC message") << buffer.data();
+    app::remember_log_line(buffer.data());
 
     // NOLINTNEXTLINE(hicpp-no-array-decay): Use of C library
     va_end(args);
@@ -54,6 +58,34 @@ void vnc_client_log(const char* format, ...)
 
 namespace app
 {
+
+auto password_file_path() -> std::string
+{
+    const char* path = std::getenv("VNSEE_PASSWORD_FILE");
+    return (path != nullptr && *path != '\0')
+        ? std::string{path} : std::string{"/home/root/.config/vnsee/password"};
+}
+
+auto read_password_file() -> std::string
+{
+    std::ifstream file{password_file_path()};
+    if (!file)
+    {
+        rfbClientLog("No password file at %s\n", password_file_path().c_str());
+        return {};
+    }
+    std::string pw;
+    std::getline(file, pw);
+    while (!pw.empty() && (pw.back() == '\r' || pw.back() == '\n'))
+    {
+        pw.pop_back();
+    }
+    if (pw.empty())
+    {
+        rfbClientLog("The password file %s is empty\n", password_file_path().c_str());
+    }
+    return pw;
+}
 
 using namespace std::placeholders;
 
@@ -91,19 +123,52 @@ client::client(const char* ip, int port, const char* password, rmioc::device_req
     this->vnc_client->serverHost = strdup(ip);
     this->vnc_client->serverPort = port;
 
-    // If password is not empty, set a GetPassword function to return it.
-    if(strcmp(password, "") != 0)
-    {
-        // Seems to need a static variable to work.
-        static char* staticPassword = nullptr;
-        // Will be freed by GetPassword after use, no need to free anything manually.
-        staticPassword = strdup(password);
+    // Credentials. A password given on the command line is used for classic
+    // VNC auth. Otherwise the password is read, when the server asks for
+    // one, from VNSEE_PASSWORD_FILE (default
+    // /home/root/.config/vnsee/password, kept root-only), and the user name
+    // for Apple Remote Desktop auth from VNSEE_USER. The password is never
+    // logged.
+    static std::string staticPassword;
+    staticPassword = password;
 
-        this->vnc_client->GetPassword = [](rfbClient*) -> char*
+    this->vnc_client->GetPassword = [](rfbClient*) -> char*
+    {
+        std::string pw = staticPassword.empty()
+            ? read_password_file() : staticPassword;
+        if (pw.empty())
         {
-            return staticPassword;
-        };
-    }
+            return nullptr;
+        }
+        // Freed by libvncclient after use.
+        return strdup(pw.c_str());
+    };
+
+    this->vnc_client->GetCredential = [](rfbClient*, int type) -> rfbCredential*
+    {
+        if (type != rfbCredentialTypeUser)
+        {
+            rfbClientLog("The server asked for a kind of credential VNSee does not have (type %d)\n", type);
+            return nullptr;
+        }
+        const char* user = std::getenv("VNSEE_USER");
+        if (user == nullptr || *user == '\0')
+        {
+            rfbClientLog("The server wants a user name and password: set VNSEE_USER in the AppLoad manifest\n");
+            return nullptr;
+        }
+        std::string pw = staticPassword.empty()
+            ? read_password_file() : staticPassword;
+        if (pw.empty())
+        {
+            return nullptr;
+        }
+        // NOLINTNEXTLINE(cppcoreguidelines-no-malloc): freed by libvncclient
+        auto* cred = static_cast<rfbCredential*>(calloc(1, sizeof(rfbCredential)));
+        cred->userCredential.username = strdup(user);
+        cred->userCredential.password = strdup(pw.c_str());
+        return cred;
+    };
 
     if (rfbInitClient(this->vnc_client, nullptr, nullptr) == 0)
     {
@@ -191,6 +256,8 @@ void client::send_button_press(
     MouseButton button
 )
 {
+    this->screen_handler->map_touch(x, y);
+
     auto button_flag = static_cast<std::uint8_t>(button);
     constexpr auto bits = 8 * sizeof(button_flag);
 

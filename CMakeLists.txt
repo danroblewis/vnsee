@@ -13,7 +13,9 @@ set(WITH_TIGHTVNC_FILETRANSFER OFF CACHE STRING "" FORCE)
 set(WITH_SDL OFF CACHE STRING "" FORCE)
 set(WITH_LZO OFF CACHE STRING "" FORCE)
 set(WITH_GTK OFF CACHE STRING "" FORCE)
-set(WITH_OPENSSL OFF CACHE STRING "" FORCE)
+# OpenSSL is the crypto back end: Apple Remote Desktop auth (macOS Screen
+# Sharing) needs Diffie-Hellman, MD5 and AES, which the built-in one lacks.
+set(WITH_OPENSSL ON CACHE STRING "" FORCE)
 set(WITH_GNUTLS OFF CACHE STRING "" FORCE)
 set(WITH_GCRYPT OFF CACHE STRING "" FORCE)
 set(WITH_EXAMPLES OFF CACHE STRING "" FORCE)
@@ -59,6 +61,7 @@ add_executable(vnsee
     src/app/buttons.cpp
     src/app/virtualkeyboard.cpp
     src/app/client.cpp
+    src/app/message.cpp
     src/app/screen.cpp
     src/app/touch.cpp
     src/main.cpp

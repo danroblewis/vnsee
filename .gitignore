@@ -4,3 +4,6 @@
 /build-chiappa
 /build-ferrari
 /dist
+build-ferrari/
+test/*.png
+test/*.log

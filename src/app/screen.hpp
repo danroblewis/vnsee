@@ -6,6 +6,8 @@
 #include "../rmioc/screen.hpp"
 #include <chrono>
 #include <iosfwd>
+#include <cstdint>
+#include <vector>
 #include <rfb/rfbclient.h>
 #include <rfb/rfbproto.h>
 
@@ -70,6 +72,16 @@ public:
     };
 
     void set_repaint_mode(repaint_modes mode);
+
+    /**
+     * Map a point on the tablet's screen to the server's framebuffer
+     * (undoes the rotation and the scaling).
+     */
+    void map_touch(int& x, int& y) const;
+
+    /** Server framebuffer size (0 before the first frame). */
+    int server_width() const { return this->srv_w; }
+    int server_height() const { return this->srv_h; }
 
 private:
     /** reMarkable screen device. */
@@ -140,6 +152,25 @@ private:
 
     /** Tag used for accessing the instance from C callbacks. */
     static void* instance_tag;
+
+    /** Server framebuffer, in the format asked from the server. */
+    std::vector<std::uint8_t> server_fb;
+    int srv_w = 0;
+    int srv_h = 0;
+    int srv_bpp = 16;
+
+    /** Rotation asked for: -1 auto, else 0, 90 or 270 (clockwise). */
+    int rotate_pref = -1;
+    int rot = 0;
+
+    /** Rotated source size, and where it lands on the screen. */
+    int rw = 0, rh = 0;
+    int ox = 0, oy = 0, dw = 0, dh = 0;
+    std::vector<int> ua, ub, va, vb;
+
+    void setup_mapping();
+    void blit(int x, int y, int w, int h);
+    void add_dirty(int x, int y, int w, int h);
 
     /** Current repaint mode. */
     repaint_modes repaint_mode;

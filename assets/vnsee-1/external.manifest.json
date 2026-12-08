@@ -4,7 +4,8 @@
   "supportsVirtualKeyboard": true,
   "environment": {
     "VNSEE_WAVEFORM_MODE": "STANDARD",
-    "VNSEE_ENCODING": "COPYRECT"
+    "VNSEE_ENCODING": "ZRLE",
+    "VNSEE_ROTATE": "auto"
   },
   "args": [
     "localhost"
